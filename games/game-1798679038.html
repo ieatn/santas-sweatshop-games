@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Crumb Goblin Hates Coal</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body{margin:0;overflow:hidden;background:#1b1230}canvas{display:block}</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+let W, H;
+function resize() { W = cv.width = innerWidth; H = cv.height = innerHeight; }
+addEventListener('resize', resize); resize();
+
+let px, score, lives, items, t, over, best = 0, keys = {}, target = null;
+function reset() {
+  px = W / 2; score = 0; lives = 3; items = []; t = 0; over = false; target = null;
+}
+reset();
+
+addEventListener('keydown', e => {
+  keys[e.key] = true;
+  if (e.key === ' ') { e.preventDefault(); if (over) reset(); }
+});
+addEventListener('keyup', e => keys[e.key] = false);
+
+function pointer(e) {
+  const p = e.touches ? e.touches[0] : e;
+  target = p.clientX;
+}
+cv.addEventListener('mousemove', pointer);
+cv.addEventListener('mousedown', e => { if (over) reset(); else pointer(e); });
+cv.addEventListener('touchstart', e => { e.preventDefault(); if (over) reset(); else pointer(e); }, {passive: false});
+cv.addEventListener('touchmove', e => { e.preventDefault(); pointer(e); }, {passive: false});
+
+function update() {
+  if (over) return;
+  t++;
+  const sp = Math.max(6, W * 0.009);
+  if (keys.ArrowLeft) { px -= sp; target = null; }
+  if (keys.ArrowRight) { px += sp; target = null; }
+  if (target !== null) px += (target - px) * 0.25;
+  px = Math.max(40, Math.min(W - 40, px));
+
+  const rate = Math.max(18, 50 - t / 40);
+  if (t % Math.floor(rate) === 0) {
+    const coal = Math.random() < 0.3 + Math.min(0.2, t / 6000);
+    items.push({x: 30 + Math.random() * (W - 60), y: -20, coal, v: 2.5 + Math.random() * 1.5 + t / 900, r: Math.random() * 6});
+  }
+  const by = H - 60;
+  for (const it of items) {
+    it.y += it.v; it.r += 0.05;
+    if (!it.dead && it.y > by - 20 && it.y < by + 30 && Math.abs(it.x - px) < 45) {
+      it.dead = true;
+      if (it.coal) { lives--; if (lives <= 0) { over = true; best = Math.max(best, score); } }
+      else score++;
+    } else if (it.y > H + 30) {
+      it.dead = true;
+    }
+  }
+  items = items.filter(i => !i.dead);
+}
+
+function draw() {
+  const grd = g.createLinearGradient(0, 0, 0, H);
+  grd.addColorStop(0, '#1b1230'); grd.addColorStop(1, '#4a2a5a');
+  g.fillStyle = grd; g.fillRect(0, 0, W, H);
+
+  for (const it of items) {
+    g.save(); g.translate(it.x, it.y); g.rotate(it.r);
+    if (it.coal) {
+      g.fillStyle = '#222'; g.beginPath();
+      g.moveTo(-16, -6); g.lineTo(-4, -16); g.lineTo(12, -12); g.lineTo(18, 2); g.lineTo(6, 16); g.lineTo(-12, 12); g.closePath(); g.fill();
+      g.fillStyle = '#555'; g.fillRect(-4, -8, 6, 4);
+    } else {
+      g.fillStyle = '#d9954a'; g.beginPath(); g.arc(0, 0, 16, 0, 7); g.fill();
+      g.fillStyle = '#4a2a14';
+      [[-6, -5], [5, -3], [-2, 6], [7, 7]].forEach(c => { g.beginPath(); g.arc(c[0], c[1], 2.8, 0, 7); g.fill(); });
+    }
+    g.restore();
+  }
+
+  // goblin with basket
+  const by = H - 60;
+  g.fillStyle = '#6fbf4a'; g.beginPath(); g.arc(px, by - 16, 20, 0, 7); g.fill();
+  g.beginPath(); g.moveTo(px - 18, by - 22); g.lineTo(px - 34, by - 34); g.lineTo(px - 14, by - 12); g.fill();
+  g.beginPath(); g.moveTo(px + 18, by - 22); g.lineTo(px + 34, by - 34); g.lineTo(px + 14, by - 12); g.fill();
+  g.fillStyle = '#fff'; g.fillRect(px - 10, by - 24, 7, 7); g.fillRect(px + 3, by - 24, 7, 7);
+  g.fillStyle = '#000'; g.fillRect(px - 7, by - 22, 3, 4); g.fillRect(px + 5, by - 22, 3, 4);
+  g.fillStyle = '#8a5a2b'; g.fillRect(px - 40, by, 80, 26);
+  g.fillStyle = '#6b4220'; g.fillRect(px - 40, by + 8, 80, 4);
+
+  g.fillStyle = '#fff'; g.textAlign = 'center';
+  g.font = 'bold 26px sans-serif'; g.fillText('Crumb Goblin Hates Coal', W / 2, 36);
+  g.font = '16px sans-serif'; g.fillText('Move with arrows or mouse/touch: catch cookies, dodge the coal!', W / 2, 60);
+  g.textAlign = 'left'; g.font = 'bold 22px sans-serif';
+  g.fillText('Score: ' + score + '   Best: ' + best, 16, 96);
+  g.fillText('Lives: ' + '♥'.repeat(Math.max(0, lives)), 16, 126);
+
+  if (over) {
+    g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#fff'; g.textAlign = 'center';
+    g.font = 'bold 40px sans-serif'; g.fillText('Coal belly! Score: ' + score, W / 2, H / 2 - 10);
+    g.font = '20px sans-serif'; g.fillText('Click, tap or press space to restart', W / 2, H / 2 + 28);
+  }
+}
+
+(function loop() { update(); draw(); requestAnimationFrame(loop); })();
+</script>
+</body>
+</html>
