@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Santa's Sweatshop</title>
+<style>
+  html,body { margin:0; height:100%; overflow:hidden; background:#000; font:16px/1.4 Georgia,serif; color:#fff; }
+  canvas { display:block; touch-action:none; }
+  form { display:flex; gap:8px; }
+  input { flex:1; min-width:0; font:inherit; padding:8px 12px; border-radius:999px; border:3px solid #c49a55; }
+  button { font:700 16px Georgia,serif; padding:8px 16px; border-radius:999px; border:0; background:#1f7a48; color:#fff; cursor:pointer; }
+  .bubble { position:fixed; transform:translate(-50%,-100%); padding:5px 10px; border-radius:12px; background:#fff; color:#222; font:600 13px system-ui; width:max-content; max-width:230px; text-align:center; pointer-events:none; }
+  #mute { position:fixed; right:10px; top:10px; width:36px; height:36px; padding:0; background:#0007; font-size:16px; z-index:4; }
+  .mk { position:fixed; transform:translate(-50%,-100%); display:none; background:#ffe27a; color:#3a2200; border:3px solid #fff; font:800 13px system-ui; padding:5px 11px; box-shadow:0 3px 10px #0008; animation:hop .7s infinite alternate ease-in-out; white-space:nowrap; }
+  @keyframes hop { to { margin-top:-7px; } }
+  #talk { position:fixed; left:50%; bottom:max(14px,3vh); transform:translateX(-50%); width:min(720px,calc(100% - 20px)); display:none; z-index:3; }
+  #who { display:inline-block; background:#c8142c; color:#fff; font-weight:800; font-size:18px; padding:5px 22px; border-radius:999px; transform:rotate(-4deg); margin-left:22px; position:relative; z-index:1; border:3px solid #fff5df; }
+  #speech { margin-top:-10px; background:#fff5df; color:#4a2b17; border-radius:46% 46% 44% 44% / 34% 34% 38% 38%; min-height:92px; padding:30px 9% 26px; font:700 19px/1.45 Georgia,serif; box-shadow:0 8px 24px #0009; cursor:pointer; text-align:center; }
+  #next { display:block; text-align:center; color:#d9861c; font-size:18px; margin-top:-16px; animation:hop .6s infinite alternate; }
+  #choices { display:flex; flex-direction:column; align-items:flex-end; gap:6px; margin:0 6px 8px; }
+  #choices button { background:#fff5df; color:#4a2b17; border:3px solid #c49a55; box-shadow:0 3px 8px #0007; }
+  #choices button:hover, #choices button:focus { background:#ffe27a; }
+  #order { display:none; margin:0 6px 8px; }
+  #arcade { z-index:5; position:fixed; inset:0; background:#000d; display:none; flex-direction:column; align-items:center; justify-content:center; gap:10px; }
+  #arcade iframe { width:min(720px,94vw); height:min(520px,76vh); border:8px solid #c8142c; border-radius:14px; background:#fff; }
+  #pc { z-index:3; position:fixed; inset:0; background:#000b; display:none; align-items:center; justify-content:center; }
+  #crt { width:min(700px,94vw); height:min(480px,78vh); display:flex; flex-direction:column; background:#07110c; border:14px solid #3a3b40; border-radius:20px; box-shadow:0 0 50px #4cff9b44; overflow:hidden; font:13px/1.45 ui-monospace,Menlo,monospace; color:#8dffb0; }
+  #crt header { display:flex; justify-content:space-between; align-items:center; background:#1d2b23; padding:6px 12px; color:#ffe2a0; font-weight:700; }
+  #crt header button { background:#c8142c; padding:2px 11px; }
+  #bar { height:8px; background:#14301f; } #bar i { display:block; height:100%; background:#8dffb0; }
+  #work { flex:1; min-height:0; overflow:auto; padding:10px 14px; }
+  .state { display:inline-block; font-weight:800; padding:2px 10px; border-radius:6px; background:#555; color:#fff; }
+  .state.working { background:#1f7a48; } .state.stuck { background:#c8142c; }
+  .task { margin:6px 0; color:#ffe2a0; } .dim { opacity:.7; } .head { margin:12px 0 4px; border-bottom:1px solid #8dffb055; font-weight:800; }
+  .live { max-height:130px; overflow:hidden; margin:0; display:flex; flex-direction:column; justify-content:flex-end; white-space:pre-wrap; word-break:break-all; background:#0006; padding:6px; }
+  .done { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 0; border-bottom:1px dashed #8dffb033; }
+  .done button { font-size:13px; padding:4px 12px; }
+  #work .sw { display:inline-block; width:22px; height:22px; margin:4px 5px 0 0; border-radius:8px; border:2px solid #fff6; }
+  #memo { background:#ffe98a; color:#3a2a00; padding:7px 12px; font:600 13px system-ui; }
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="talk">
+  <div id="choices"></div>
+  <form id="order"><input id="wish" maxlength="200" placeholder="I want a game where..." aria-label="Describe your game" autocomplete="off"><button>Tell Santa</button></form>
+  <div id="who">Santa</div>
+  <div id="speech" aria-live="polite"><span id="said"></span></div>
+  <span id="next">&#9660;</span>
+</div>
+<div id="pc"><div id="crt"><header><span id="pcname"></span><button id="pcclose" aria-label="Close computer">&#10005;</button></header><div id="bar"><i></i></div><div id="work"></div><div id="memo"></div></div></div>
+<button id="mute" aria-label="Sound">&#128266;</button>
+<div id="arcade"><iframe id="game" sandbox="allow-scripts" title="Your game"></iframe><button id="close">Back to the workshop</button></div>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+const $ = id => document.getElementById(id);
+// ?demo: you start by walking up to Santa, and the camera frames one room at a time
+const DEMO = new URLSearchParams(location.search).has('demo');
+// the public copy on GitHub Pages: visitors can look around and play, but not order
+const PUBLIC = location.hostname.endsWith('github.io');
+import * as audio from './sound.js';
+addEventListener('pointerdown', () => audio.start()); addEventListener('keydown', () => audio.start());
+let silent = false;
+$('mute').onclick = () => { silent = !silent; audio.mute(silent); $('mute').textContent = silent ? '\ud83d\udd07' : '\ud83d\udd0a'; };
+
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0c0807);
+const camera = new THREE.PerspectiveCamera(42, innerWidth/innerHeight, 0.1, 100);
+
+const composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene,camera)); composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight), 0.3, 0.4, 0.92)); composer.addPass(new OutputPass());
+const std = (color, o={}) => new THREE.MeshStandardMaterial({ color, roughness:0.75, ...o });
+const glow = (color, i=2) => std(color, { emissive:color, emissiveIntensity:i });
+function mesh(parent, geo, mat, x=0, y=0, z=0) { const m = new THREE.Mesh(geo,mat); m.position.set(x,y,z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; }
+const box = (w,h,d,r=0.06) => new RoundedBoxGeometry(w,h,d,3,Math.min(r,w/3,h/3,d/3));
+const sph = r => new THREE.SphereGeometry(r,24,18);
+function lamp(parent, color, power, x,y,z, shadow=false) { const l = new THREE.PointLight(color,power,18,2); l.position.set(x,y,z); l.castShadow = shadow; l.shadow.bias = -0.002; l.shadow.normalBias = 0.04; l.shadow.mapSize.set(1024,1024); parent.add(l); return l; }
+
+// one dollhouse: Santa's parlor, and the sweatshop right next door
+const SHOP = 12, WALL = 6;
+const ambient = new THREE.HemisphereLight(0xfff0dd, 0x2a1a14, 0.75); scene.add(ambient);
+const fill = new THREE.DirectionalLight(0xffe8d0, 0.35); fill.position.set(4,8,10); scene.add(fill);
+const rnd = (a=1,b=0) => b + Math.random()*(a-b);
+function paint(w, h, draw, rx=1, ry=1) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx,ry); t.anisotropy = 8; return t;
+}
+const planks = (cols, rx) => paint(512,512,(k) => { for (let i=0;i<8;i++) { k.fillStyle = cols[i%cols.length]; k.fillRect(0,i*64,512,64); for (let n=0;n<40;n++) { k.strokeStyle=`rgba(0,0,0,${rnd(0.22,0.05)})`; const y=i*64+rnd(64); k.beginPath(); k.moveTo(0,y); k.bezierCurveTo(170,y+rnd(6,-6),340,y+rnd(6,-6),512,y); k.stroke(); } k.fillStyle='rgba(0,0,0,.45)'; k.fillRect(0,i*64,512,3); k.fillRect(rnd(500),i*64,3,64); } }, rx, 2);
+const wallpaper = paint(256,256,(k) => { k.fillStyle='#8c1f28'; k.fillRect(0,0,256,256); k.fillStyle='#7a1822'; for (let x=0;x<256;x+=64) k.fillRect(x,0,28,256); k.fillStyle='#d9a63a'; k.font='22px serif'; for (let y=30;y<256;y+=64) for (let x=40;x<256;x+=64) k.fillText('\u2744',x,y+((x/64)%2)*32); }, 4, 4.5);
+const brick = paint(512,512,(k) => { k.fillStyle='#2e3033'; k.fillRect(0,0,512,512); for (let r=0;r<16;r++) for (let c=-1;c<8;c++) { const v=rnd(108,74)|0; k.fillStyle=`rgb(${v},${v+3},${v+8})`; k.fillRect(c*72+(r%2)*36+3, r*32+3, 66, 26); } for (let i=0;i<14;i++) { k.fillStyle='rgba(30,45,30,.25)'; k.beginPath(); k.arc(rnd(512),rnd(512),rnd(50,12),0,7); k.fill(); } }, 2, 2.4);
+const concrete = paint(512,512,(k) => { k.fillStyle='#5a5a5e'; k.fillRect(0,0,512,512); for (let i=0;i<2500;i++) { const v=rnd(120,40)|0; k.fillStyle=`rgba(${v},${v},${v},.35)`; k.fillRect(rnd(512),rnd(512),rnd(4,1),rnd(4,1)); } k.strokeStyle='rgba(0,0,0,.45)'; for (let i=0;i<9;i++) { let x=rnd(512), y=rnd(512); k.beginPath(); k.moveTo(x,y); for (let n=0;n<6;n++) k.lineTo(x+=rnd(40,-40), y+=rnd(40,-40)); k.stroke(); } });
+const cyl = (a,b,h,n=24) => new THREE.CylinderGeometry(a,b,h,n);
+const cone = (r,h,n=20) => new THREE.ConeGeometry(r,h,n);
+const torus = (R,r,arc) => new THREE.TorusGeometry(R,r,10,32,arc);
+const gold = std(0xe0b04a,{ metalness:0.8, roughness:0.3 }), wood = std(0x5a3420,{ roughness:0.5 }), iron = std(0x26272b,{ metalness:0.6, roughness:0.5 }), cream = std(0xf3e6c8), white = std(0xfdfaf2), red = std(0xc4223a), green = std(0x1f7a48), pine = std(0x1d5c34), cardboard = std(0x8a6a44);
+const bulbs = [0xff4d5e,0xffd35a,0x64c8ff,0x7dff9a].map(c => glow(c,2.2));
+const flat = (parent, tex, w,h, x,y,z, ry=0) => { const m = mesh(parent, new THREE.PlaneGeometry(w,h), new THREE.MeshStandardMaterial({ map:tex, roughness:0.8 }), x,y,z); m.rotation.y = ry; m.castShadow = false; return m; };
+const sign = (parent, text, x,y,z, ry, bg, fg, w=2.4) => flat(parent, paint(512,128,(k) => { k.fillStyle=bg; k.fillRect(0,0,512,128); k.strokeStyle=fg; k.lineWidth=8; k.strokeRect(10,10,492,108); k.fillStyle=fg; k.font='bold 40px Georgia'; k.textAlign='center'; k.fillText(text,256,78,470); }), w, w/4, x,y,z,ry);
+
+// ---- shell: floors, walls, and the open doorway between ----
+const parlor = new THREE.Group(), shop = new THREE.Group(); shop.position.x = SHOP; scene.add(parlor, shop);
+mesh(parlor, new THREE.BoxGeometry(12,0.3,14), std(0xffffff,{ map:planks(['#7a4024','#8a4a2a','#6b3820'],2), roughness:0.45 }), 0,-0.15,2);
+mesh(shop, new THREE.BoxGeometry(12,0.3,14), std(0xffffff,{ map:concrete }), 0,-0.15,2);
+mesh(parlor, new THREE.BoxGeometry(12,14,0.2), std(0xffffff,{ map:wallpaper }), 0,7,-5.1);
+mesh(shop, new THREE.BoxGeometry(12,14,0.2), std(0xffffff,{ map:brick }), 0,7,-5.1);
+mesh(parlor, box(0.2,14,10), std(0xffffff,{ map:wallpaper }), -6.1,7,0);
+mesh(shop, box(0.2,14,10), std(0xffffff,{ map:brick }), 6.1,7,0);
+mesh(scene, box(0.3,4.2,3.9), std(0x6a1a22), WALL,2.1,-3.05);
+mesh(scene, box(0.34,0.7,2.2), wood, WALL,0.35,3.9);
+for (const z of [-1.05,2.75]) { mesh(scene, box(0.45,3.7,0.3), wood, WALL,1.85,z); mesh(scene, sph(0.17), gold, WALL,3.85,z); }
+mesh(scene, box(0.4,0.35,4.1), wood, WALL,3.55,0.85);
+sign(scene, 'ELF WORKSHOP \u27a1', WALL-0.25,3.55,0.85, -Math.PI/2, '#f3e2bd', '#8c1f28', 3.6);
+const doorSign = sign(scene, 'THIS WAY TO ELVES \u27a1', 4.4,2.9,-1.2, 0, '#c8142c', '#fff4d0', 2.8);
+for (let i=0;i<26;i++) mesh(scene, sph(0.09), bulbs[i%4], WALL-0.26, 3.82+Math.sin(i*0.8)*0.06, -1+i*0.148);
+// snowy front edge
+for (let i=0;i<90;i++) mesh(scene, sph(rnd(0.3,0.14)), white, -6+i*0.27, -0.28, 9+rnd(0.1,-0.1));
+
+// ---- Santa's parlor ----
+lamp(parlor, 0xffc27a, 60, -1,4.2,0.5, true); lamp(parlor, 0xff8a3d, 16, -3.6,1,-3.6); lamp(parlor, 0xffe0a0, 14, 3.4,2.6,-2.4);
+for (let i=0;i<24;i++) mesh(parlor, box(0.42,1.1,0.08), wood, -5.75+i*0.5,0.55,-4.95);
+mesh(parlor, box(12,0.14,0.16), gold, 0,1.16,-4.95);
+flat(parlor, paint(512,512,(k) => { k.fillStyle='#8c1f28'; k.fillRect(0,0,512,512); [[250,'#e0b04a'],[232,'#1f6b45'],[180,'#f3e6c8'],[165,'#a3232e'],[80,'#e0b04a'],[68,'#1f6b45']].forEach(([r,c]) => { k.fillStyle=c; k.beginPath(); k.arc(256,256,r,0,7); k.fill(); }); k.fillStyle='#f3e6c8'; for (let i=0;i<16;i++) { const a=i/16*6.283; k.font='30px serif'; k.fillText('\u2744',246+Math.cos(a)*120,266+Math.sin(a)*120); } }), 6.4,6.4, 0,0.02,0.2).rotation.x = -Math.PI/2;
+// fireplace
+mesh(parlor, box(2.8,2.3,0.8,0.1), std(0x9a5a44,{ map:brick }), -3.6,1.15,-4.6); mesh(parlor, box(3.2,0.2,1.05), wood, -3.6,2.4,-4.5); mesh(parlor, box(2.4,3.2,0.5), std(0x9a5a44,{ map:brick }), -3.6,4.1,-4.75);
+mesh(parlor, box(1.6,1.25,0.1), std(0x140a08), -3.6,0.72,-4.17);
+for (const r of [-0.3,0.3]) mesh(parlor, cyl(0.1,0.1,1.1), wood, -3.6,0.22,-4.02).rotation.set(0,r,Math.PI/2);
+const fire = Array.from({ length:7 }, (_,i) => mesh(parlor, cone(rnd(0.2,0.11),rnd(0.85,0.45),10), glow([0xff7a1a,0xffb52e,0xff5a14][i%3],2.4), -4.05+i*0.15,0.55,-4.05+rnd(0.1,-0.1)));
+[-4.7,-4.0,-3.2,-2.5].forEach((x,i) => { const m = i%2 ? green : red; mesh(parlor, box(0.26,0.5,0.14), m, x,2.0,-4.05); mesh(parlor, box(0.36,0.2,0.15), m, x+0.09,1.72,-4.05); mesh(parlor, box(0.3,0.13,0.17), white, x,2.28,-4.05); });
+for (let i=0;i<60;i++) mesh(parlor, cone(0.07,0.42,6), pine, -5.1+i*0.052, 2.56+Math.sin(i*0.9)*0.05, -4.05).rotation.set(rnd(3),0,rnd(3));
+for (const x of [-4.6,-2.6]) { mesh(parlor, cyl(0.07,0.07,0.45), cream, x,2.75,-4.3); mesh(parlor, sph(0.07), glow(0xffb13d,5), x,3.04,-4.3); }
+mesh(parlor, torus(0.42,0.14), pine, -3.6,3.45,-4.45); for (let i=0;i<8;i++) mesh(parlor, sph(0.07), red, -3.6+Math.cos(i*0.79)*0.42, 3.45+Math.sin(i*0.79)*0.42, -4.3);
+// window with snow falling outside
+const night = paint(256,256,(k) => { const g=k.createLinearGradient(0,0,0,256); g.addColorStop(0,'#0d1f4a'); g.addColorStop(1,'#35508a'); k.fillStyle=g; k.fillRect(0,0,256,256); k.fillStyle='#fdfaf2'; k.beginPath(); k.arc(195,55,24,0,7); k.fill(); for (let i=0;i<110;i++) { k.globalAlpha=rnd(1,0.4); k.beginPath(); k.arc(rnd(256),rnd(256),rnd(2.6,1),0,7); k.fill(); } k.globalAlpha=1; for (let i=0;i<7;i++) { k.fillStyle='#10202c'; k.beginPath(); k.moveTo(i*44-20,256); k.lineTo(i*44+8,170+rnd(30)); k.lineTo(i*44+36,256); k.fill(); } });
+mesh(parlor, new THREE.PlaneGeometry(2.1,2), new THREE.MeshBasicMaterial({ map:night }), 2.1,3.4,-4.98);
+for (const [w,h,x,y] of [[2.35,0.14,2.1,4.47],[2.35,0.18,2.1,2.33],[0.14,2.2,1.0,3.4],[0.14,2.2,3.2,3.4],[0.07,2,2.1,3.4],[2.1,0.07,2.1,3.4]]) mesh(parlor, box(w,h,0.14), cream, x,y,-4.9);
+for (const x of [0.78,3.42]) mesh(parlor, box(0.4,2.5,0.18,0.16), red, x,3.35,-4.8);
+// portraits, clock, garland with lights
+for (const [x,y,t] of [[-1.55,3.5,'\ud83d\udc74'],[-0.55,4.25,'\ud83e\udd8c'],[4.6,3.9,'\ud83c\udf6a']]) { mesh(parlor, box(0.85,1,0.1), gold, x,y,-4.95); flat(parlor, paint(128,160,(k) => { k.fillStyle='#1f4a3a'; k.fillRect(0,0,128,160); k.font='76px serif'; k.textAlign='center'; k.fillText(t,64,108); }), 0.7,0.85, x,y,-4.88); }
+for (let i=0;i<150;i++) { const x=-5.9+i*0.079, y=5.2+Math.abs(Math.sin(i*0.16))*-0.45; mesh(parlor, cone(0.08,0.4,6), pine, x,y,-4.92).rotation.set(rnd(3),0,rnd(3)); if (i%5===0) mesh(parlor, sph(0.08), bulbs[(i/5)%4], x,y-0.14,-4.82); }
+// Santa's chair, table of cookies, sack
+mesh(parlor, box(2,3.1,0.5,0.35), std(0x7a1220), 0,1.55,-3.35); mesh(parlor, box(2.2,0.18,0.55), gold, 0,3.15,-3.35);
+for (const s of [-1,1]) { mesh(parlor, box(0.45,1.1,1.35,0.2), std(0x8a1626), s*1.15,0.55,-2.8); mesh(parlor, sph(0.2), gold, s*1.15,1.18,-2.15); }
+for (let r=0;r<3;r++) for (let c=0;c<4;c++) mesh(parlor, sph(0.05), gold, -0.6+c*0.4+(r%2)*0.2, 2.2+r*0.3, -3.08);
+mesh(parlor, cyl(0.55,0.55,0.08), wood, -2,0.95,-2.3); mesh(parlor, cyl(0.07,0.14,0.95), wood, -2,0.47,-2.3);
+mesh(parlor, cyl(0.3,0.3,0.03), white, -2.1,1.01,-2.25); for (let i=0;i<5;i++) mesh(parlor, cyl(0.11,0.11,0.06,14), std(0xb5793a), -2.1+Math.cos(i*1.26)*0.14, 1.06+i*0.012, -2.25+Math.sin(i*1.26)*0.14);
+mesh(parlor, cyl(0.11,0.1,0.28), white, -1.62,1.13,-2.35); mesh(parlor, torus(0.07,0.022), white, -1.49,1.14,-2.35);
+const sack = mesh(parlor, sph(0.62), std(0x8a5a2a), 1.9,0.52,-2.5); sack.scale.set(1,0.95,0.9); mesh(parlor, cone(0.28,0.4,12), std(0x8a5a2a), 1.9,1.2,-2.5); mesh(parlor, torus(0.14,0.045), gold, 1.9,1.08,-2.5).rotation.x = Math.PI/2;
+// tree and presents
+mesh(parlor, cyl(0.22,0.28,0.6), wood, 4.2,0.3,-3.7);
+for (let i=0;i<6;i++) { const r=1.35-i*0.19; mesh(parlor, cone(r,0.9,24), pine, 4.2,0.85+i*0.46,-3.7); for (let n=0;n<14-i*2;n++) { const a=n/(14-i*2)*6.283; mesh(parlor, cone(0.11,0.3,6), pine, 4.2+Math.cos(a)*r*0.93, 0.45+i*0.46, -3.7+Math.sin(a)*r*0.93).rotation.x = Math.PI; } }
+for (let i=0;i<110;i++) { const h=rnd(2.7), a=rnd(6.28), r=(1-h/3.1)*1.22; mesh(parlor, sph(i%3?0.055:0.09), i%3 ? bulbs[i%4] : [red,gold,std(0x2f66b0,{ metalness:0.6, roughness:0.25 })][(i/3)%3|0], 4.2+Math.cos(a)*r, 0.6+h, -3.7+Math.sin(a)*r); }
+mesh(parlor, new THREE.OctahedronGeometry(0.22), glow(0xffd35a,3), 4.2,3.6,-3.7);
+function gift(parent,x,z,w,h,m,r) { const g = new THREE.Group(); g.position.set(x,0,z); g.rotation.y = rnd(0.5,-0.5); parent.add(g); mesh(g, box(w,h,w,0.06), m, 0,h/2,0); mesh(g, box(w+0.02,h+0.02,w*0.17), r, 0,h/2,0); mesh(g, box(w*0.17,h+0.025,w+0.02), r, 0,h/2,0); for (const s of [-1,1]) mesh(g, torus(w*0.15,w*0.05), r, s*w*0.14,h+w*0.11,0).rotation.z = s*0.7; }
+gift(parlor,3.0,-3.0,0.7,0.6,green,gold); gift(parlor,3.6,-2.4,0.5,0.42,red,cream); gift(parlor,5.1,-2.7,0.8,0.7,std(0x2f66b0),gold); gift(parlor,-5.2,-2.0,0.9,0.75,red,gold); gift(parlor,-5.0,-0.9,0.55,0.5,green,cream);
+// candy-cane posts
+for (const x of [-5.6,5.4]) { for (let i=0;i<14;i++) mesh(parlor, cyl(0.13,0.13,0.2,14), i%2?white:red, x,0.1+i*0.2,-4.4); mesh(parlor, torus(0.25,0.13,Math.PI), red, x+0.25*(x<0?1:-1),2.8,-4.4); }
+
+// ---- the sweatshop ----
+const tube = mesh(shop, box(5,0.1,0.25), glow(0xcfe8d8,1.3), 0,5.7,-1.5);
+const tubeLight = lamp(shop, 0xd4ecdc, 55, 0,4.3,-0.5, true);
+for (const x of [-2.4,2.4]) mesh(shop, cyl(0.015,0.015,3.3,6), iron, x,6.3,-1.5);
+for (const x of [-3.6,3.6]) { mesh(shop, cyl(0.012,0.012,3,6), iron, x,5,-2.6); mesh(shop, cone(0.34,0.3), iron, x,3.55,-2.6); mesh(shop, sph(0.11), glow(0xffc36a,3), x,3.36,-2.6); lamp(shop, 0xffb45a, 9, x,3.2,-2.3); }
+const lampGreen = lamp(shop, 0x8dffb0, 1.2, 0,2.4,0.6);
+// pipes, drips, barred window
+for (const y of [5.3,5.75]) mesh(shop, cyl(0.13,0.13,12,12), std(0x6a4a34,{ metalness:0.5 }), 0,y,-4.75).rotation.z = Math.PI/2;
+for (const x of [-4.8,-2.4,3.6]) { mesh(shop, cyl(0.17,0.17,0.2,12), iron, x,5.3,-4.75).rotation.z = Math.PI/2; mesh(shop, cyl(0.1,0.1,2.6,10), std(0x6a4a34,{ metalness:0.5 }), x+0.5,4,-4.85); }
+const drip = mesh(shop, sph(0.05), std(0x9fd0ff,{ emissive:0x335577 }), -1.0,5,-4.7);
+const bucket = mesh(shop, cyl(0.28,0.2,0.4), iron, -1.0,0.2,-4.55); mesh(shop, torus(0.28,0.03), iron, -1.0,0.4,-4.55).rotation.x = Math.PI/2;
+mesh(shop, new THREE.PlaneGeometry(1.3,1), new THREE.MeshBasicMaterial({ map:night }), -4.4,3.5,-4.97);
+for (let i=0;i<6;i++) mesh(shop, cyl(0.035,0.035,1.15,8), iron, -4.95+i*0.22,3.5,-4.88);
+for (const y of [2.93,4.07]) mesh(shop, box(1.5,0.1,0.14), iron, -4.4,y,-4.9);
+// posters, tally marks, clock, cobwebs
+sign(shop, 'SMILE OR NO COCOA', 0,3.75,-4.95, 0, '#c9c4b8', '#8c1f28', 3);
+sign(shop, 'DAYS SINCE A NAP: 364', -2.3,2.7,-4.95, 0, '#d8d2c0', '#2a2a2a', 2.2);
+sign(shop, 'ELF OF THE MONTH: NOBODY', 2.4,2.6,-4.95, 0, '#d8d2c0', '#2a2a2a', 2.2);
+flat(shop, paint(256,128,(k) => { k.strokeStyle='#e8e4d8'; k.lineWidth=4; for (let g=0;g<8;g++) { const x=14+(g%4)*62, y=14+(g/4|0)*60; for (let i=0;i<4;i++) { k.beginPath(); k.moveTo(x+i*11,y); k.lineTo(x+i*11+rnd(4,-4),y+40); k.stroke(); } k.beginPath(); k.moveTo(x-6,y+32); k.lineTo(x+40,y+8); k.stroke(); } }), 1.6,0.8, 4.6,3.6,-4.94).material.transparent = true;
+mesh(shop, cyl(0.42,0.42,0.1,32), cream, 0.1,4.65,-4.9).rotation.x = Math.PI/2; mesh(shop, torus(0.43,0.05), iron, 0.1,4.65,-4.85);
+const hand = mesh(shop, box(0.04,0.36,0.02), iron, 0.1,4.65,-4.82); hand.geometry.translate(0,0.16,0);
+const web = paint(128,128,(k) => { k.strokeStyle='rgba(220,220,230,.6)'; for (let i=0;i<6;i++) { const a=i/5*1.57; k.beginPath(); k.moveTo(0,0); k.lineTo(Math.cos(a)*128,Math.sin(a)*128); k.stroke(); } for (let r=24;r<128;r+=22) { k.beginPath(); k.arc(0,0,r,0,1.57); k.stroke(); } });
+flat(shop, web, 1.3,1.3, 5.3,6.1,-4.93).material.transparent = true; flat(shop, web, 1,1, -5.4,6.2,-4.93).material.transparent = true;
+// crates of broken toys, coal, paper drifts, mouse, sad little tree
+function crate(x,z,s) { mesh(shop, box(s,s*0.8,s,0.02), cardboard, x,s*0.4,z); for (const o of [-0.45,0.45]) mesh(shop, box(s*1.03,0.07,0.07), wood, x,s*0.4+o*s*0.7,z+s/2); for (let i=0;i<7;i++) { const m=[red,green,gold,white][i%4]; mesh(shop, i%2 ? sph(s*0.13) : box(s*0.22,s*0.22,s*0.22), m, x+rnd(0.35,-0.35)*s, s*0.86, z+rnd(0.3,-0.3)*s).rotation.set(rnd(3),rnd(3),0); } }
+crate(5.1,-3.8,1.1); crate(5.2,-2.5,0.8); crate(-5.1,-3.8,0.9);
+for (let i=0;i<24;i++) mesh(shop, new THREE.DodecahedronGeometry(rnd(0.16,0.08)), iron, 4.8+rnd(0.6,-0.6), 0.08+rnd(0.2), 0.3+rnd(0.5,-0.5));
+for (let i=0;i<70;i++) mesh(shop, box(0.3,0.012,0.4), std([0xcfc9ba,0xbdb8aa,0xdad5c6][i%3]), rnd(5.6,-5.6), 0.02+rnd(0.02), rnd(4,-3.4)).rotation.y = rnd(3);
+for (let i=0;i<22;i++) mesh(shop, sph(rnd(0.1,0.07)), std(0xd8d2c2), rnd(5,-5), 0.08, rnd(-0.5,-3.8));
+const mouse = new THREE.Group(); shop.add(mouse); const fur = std(0x77706c); mesh(mouse, sph(0.14), fur, 0,0.12,0).scale.set(1.5,1,1); mesh(mouse, sph(0.085), fur, 0.22,0.16,0); for (const z of [-0.06,0.06]) mesh(mouse, sph(0.045), std(0xd89a9a), 0.2,0.25,z); mesh(mouse, cyl(0.012,0.012,0.35,6), std(0xd89a9a), -0.35,0.08,0).rotation.z = Math.PI/2;
+mesh(shop, cyl(0.16,0.12,0.22), std(0x8a4a30), -5.2,0.11,-1.2); mesh(shop, cyl(0.025,0.03,0.7,6), wood, -5.2,0.55,-1.2); for (let i=0;i<5;i++) mesh(shop, cone(0.04,0.3,5), pine, -5.2+rnd(0.15,-0.15),0.4+i*0.12,-1.2).rotation.z = rnd(2,-2); mesh(shop, sph(0.07), red, -5.0,0.5,-1.2);
+
+// crunch time: paper towers, instant noodles, dead cans, a schedule that already failed
+for (const [x,z,n] of [[-5.5,-4.4,70],[-5.1,-4.5,45],[-2.0,-4.5,52],[-1.5,-4.55,30],[1.6,-4.5,62],[2.05,-4.45,38],[5.55,-1.2,58],[5.5,-0.6,34],[-5.55,1.4,26]]) for (let i=0;i<n;i++) mesh(shop, box(0.42,0.028,0.55,0.008), std([0xe9e4d2,0xd8d2bc,0xf2eee0][i%3]), x+Math.sin(i*2.3)*0.035, 0.015+i*0.029, z+Math.cos(i*1.7)*0.03).rotation.y = Math.sin(i*5)*0.14;
+for (let i=0;i<34;i++) { const x=rnd(5.4,-5.4), z=rnd(2.6,-1), down=i%3===0;
+  if (i%2) { const c = mesh(shop, cyl(0.075,0.075,0.24,12), std([0x2dd4ff,0xc8ff3d,0xff4d5e][i%3],{ metalness:0.7, roughness:0.3 }), x, down?0.075:0.12, z); if (down) c.rotation.z = Math.PI/2; }
+  else { mesh(shop, cyl(0.15,0.11,0.2,16), white, x,0.1,z); mesh(shop, cyl(0.152,0.14,0.06,16), red, x,0.12,z); mesh(shop, box(0.34,0.015,0.02,0.004), wood, x+0.04,0.215,z).rotation.y = rnd(3); } }
+const board = paint(512,320,(k) => { k.fillStyle='#e8e8e2'; k.fillRect(0,0,512,320); k.strokeStyle='#555'; k.lineWidth=10; k.strokeRect(5,5,502,310); k.fillStyle='#222'; k.font='bold 34px Georgia'; k.fillText('SCHEDULE',24,52); k.font='26px Georgia'; ['Toy 1 .... due Monday','Toy 2 .... due Monday','Toy 3 .... due Monday','Sleep ...... moved to May'].forEach((t,i) => k.fillText(t,24,110+i*52)); k.strokeStyle='#c8142c'; k.lineWidth=6; k.beginPath(); k.moveTo(20,256); k.lineTo(380,262); k.stroke(); k.fillStyle='#c8142c'; k.font='bold 46px Georgia'; k.save(); k.translate(360,170); k.rotate(-0.3); k.fillText('LATE!',0,0); k.restore(); });
+flat(shop, board, 2.1,1.3, -2.55,3.85,-4.94);
+flat(shop, paint(256,96,(k) => { k.fillStyle='#120404'; k.fillRect(0,0,256,96); k.fillStyle='#ff3b30'; k.font='bold 54px monospace'; k.textAlign='center'; k.fillText('3:47 AM',128,66); }), 1.4,0.52, 2.5,3.9,-4.93);
+sign(shop, 'OVERTIME PAY: ONE (1) RAISIN', 2.7,4.55,-4.94, 0, '#d8d2c0', '#2a2a2a', 2.6);
+const elves = [-3.4,0,3.4].map((x,i) => {
+  const g = new THREE.Group(); g.position.set(SHOP+x,0,-2.5); scene.add(g);
+  mesh(g, box(2,0.14,0.9), std(0x5e4a38), 0,0.95,0.75);
+  for (const s of [-1,1]) mesh(g, box(0.12,0.9,0.8), std(0x3d3128), s*0.85,0.45,0.75);
+  const screen = document.createElement('canvas'); screen.width=256; screen.height=160;
+  const tex = new THREE.CanvasTexture(screen); tex.colorSpace = THREE.SRGBColorSpace;
+  // monitors sit to the side and face the room, so you can read them past the elf
+  const mon = new THREE.Group(); mon.position.set(0.62,1.6,0.6); mon.rotation.y = -0.25; g.add(mon);
+  mesh(mon, box(1,0.68,0.1), std(0x1c1d20));
+  mesh(mon, new THREE.PlaneGeometry(0.9,0.56), new THREE.MeshBasicMaterial({ map:tex }), 0,0,0.056);
+  const body = new THREE.Group(); body.position.set(-0.25,0,0.05); g.add(body);
+  mesh(g, box(0.75,0.42,0.6), std(0x4a3a2c), -0.25,0.21,0.05);
+  mesh(g, box(0.62,0.05,0.24), std(0x2a2b30), -0.25,1.05,0.7);
+  for (let k=0;k<24;k++) mesh(g, box(0.05,0.03,0.05), std(0x8c8f98), -0.49+(k%8)*0.07,1.09,0.64+(k/8|0)*0.065);
+  mesh(g, new THREE.CylinderGeometry(0.11,0.09,0.24,16), std([0x7a1220,0x1f5a40,0x2a4a7a][i]), -0.82,1.14,0.85);
+  for (let k=0;k<7+i*3;k++) mesh(g, box(0.34,0.022,0.44), std(k%2?0xe8e3d4:0xd5cfbf), 0.1+Math.sin(k*9)*0.03,1.035+k*0.022,1.0).rotation.y = Math.sin(k*5)*0.2;
+  mesh(g, new THREE.TorusGeometry(0.17,0.022,8,20), std(0x4a4c52,{ metalness:0.8 }), -0.95,0.1,1.2).rotation.x = Math.PI/2;
+  for (let k=1;k<7;k++) mesh(g, new THREE.TorusGeometry(0.06,0.018,6,12), std(0x4a4c52,{ metalness:0.8 }), -0.8+k*0.09,0.05,1.2-k*0.09).rotation.set(k%2?0:Math.PI/2, 0.8, 0);
+  mesh(g, cyl(0.02,0.02,0.6,6), iron, -0.9,1.3,0.45); mesh(g, cone(0.17,0.18,16), iron, -0.82,1.62,0.5).rotation.z = -0.5; mesh(g, sph(0.055), glow(0xffd28a,3), -0.79,1.55,0.52);
+  return { g, body, screen, tex, mon, rig:{}, hurt:0, phase:i*2 };
+});
+
+const loader = new GLTFLoader();
+const shadows = o => o.traverse(m => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
+loader.load('elf.glb', gltf => elves.forEach(e => {
+  const m = gltf.scene.clone(true); m.scale.setScalar(1.15); shadows(m); e.body.add(m);
+  for (const n of ['Head','ArmL','ArmR']) e.rig[n] = m.getObjectByName(n);
+}));
+// one who did not make it to morning
+loader.load('elf.glb', gltf => { const m = gltf.scene; shadows(m); m.rotation.set(-Math.PI/2,0,0.5); m.position.set(3.6,0.45,1.9); shop.add(m); mesh(shop, box(1.5,0.05,2,0.02), cardboard, 4.1,0.03,1.3).rotation.y = 0.5; });
+let santa = new THREE.Group(); santa.position.set(0,0,-2.4); scene.add(santa);
+loader.load('santa.glb', gltf => { gltf.scene.scale.setScalar(1.2); shadows(gltf.scene); santa.add(gltf.scene); });
+
+// you: a small visitor in a bobble hat
+const you = new THREE.Group(); you.position.set(1.6,0,2.2); scene.add(you);
+const limbs = {};
+loader.load('kid.glb', gltf => { gltf.scene.scale.setScalar(1.05); shadows(gltf.scene); you.add(gltf.scene); for (const n of ['LegL','LegR','ArmL','ArmR']) limbs[n] = gltf.scene.getObjectByName(n); });
+
+const bubbles = [];
+function bubble(obj, height, text, secs=2.2) {
+  const old = bubbles.find(b => b.obj === obj); if (old) { old.el.remove(); bubbles.splice(bubbles.indexOf(old),1); }
+  const el = document.createElement('div'); el.className='bubble'; el.textContent=text; document.body.appendChild(el);
+  bubbles.push({ obj, height, el, secs });
+  const who = elves.findIndex(e => e.body === obj);
+  if (who >= 0 && inShop) audio.mumble(elfData[who].pitch, text);
+}
+
+// ---- moving about and bonking ----
+const keys = new Set(); let goal = null, pending = null, talking = false, inShop = false, job = { state:'idle', progress:0 }, lastState = '', latest = null;
+const busyUI = () => talking || $('pc').style.display === 'flex' || $('arcade').style.display === 'flex';
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') { endTalk(); closePC(); return; }
+  if (e.target.tagName === 'INPUT') return;
+  if (talking && (e.key === ' ' || e.key === 'Enter') && e.target.tagName !== 'BUTTON') { e.preventDefault(); return advance(); }
+  keys.add(e.key.toLowerCase()); if (e.key.startsWith('Arrow')) e.preventDefault();
+});
+addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+addEventListener('blur', () => keys.clear());
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(), ground = new THREE.Plane(new THREE.Vector3(0,1,0),0);
+function approach(x, z, act) { if (!busyUI()) { goal = new THREE.Vector3(x,0,z); pending = act; } }
+const toSanta = () => approach(0,-0.6,startTalk);
+const toElf = e => approach(e.g.position.x-0.2,-0.6,() => bonk(e));
+const toPC = e => approach(e.g.position.x+0.6,-0.6,() => openPC(elves.indexOf(e)));
+const toGift = () => approach(present.position.x-1,present.position.z+0.2,openGift);
+let slaps = 0;
+const elfData = [
+  { name:'Jingle', job:'writes the code', pitch:1.75,
+    inbox:'From Holly: "when are you coming home"',
+    ouch:['I\'m awake. I\'m awake.'],
+    idle:['Please. I just want to get home.','My family... Can I just call them?'] },
+  { name:'Pip', job:'picks the colours', pitch:2.0,
+    inbox:'From Mum: "Your dinner is in the fridge. Love you."',
+    ouch:['I\'m awake. I\'m awake.'],
+    idle:['I said I\'d be home for dinner.','Is it still Tuesday?'] },
+  { name:'Marzipan', job:'hunts bugs', pitch:1.55,
+    inbox:'From Dad: "Don\'t worry about me. Are you eating?"',
+    ouch:['I\'m awake. I\'m awake.'],
+    idle:['If I go now, I don\'t get paid.','I can\'t feel my hands.'] }
+];
+const pick = a => a[Math.floor(Math.random()*a.length)];
+function bonk(e) {
+  const i = elves.indexOf(e); slaps++;
+  e.hurt = 1.2;
+  audio.sfx('slap'); audio.sfx('squeak');
+  bubble(e.body, 2.6, slaps % 10 === 0 ? 'That is ' + slaps + ' slaps. We are unionising.' : elfData[i].ouch[(slaps-1) % elfData[i].ouch.length], 4);
+  chatterT = 4.5; queue.length = 0;
+}
+renderer.domElement.addEventListener('pointermove', ev => {
+  ptr.set(ev.clientX/innerWidth*2-1, 1-ev.clientY/innerHeight*2); ray.setFromCamera(ptr,camera);
+  const hot = !busyUI() && (inShop ? elves.some(e => ray.intersectObject(e.mon,true).length || ray.intersectObject(e.body,true).length) : ray.intersectObject(santa,true).length || (present.visible && ray.intersectObject(present,true).length));
+  renderer.domElement.style.cursor = hot ? 'pointer' : 'default';
+});
+renderer.domElement.addEventListener('pointerdown', ev => {
+  if (busyUI()) return;
+  ptr.set(ev.clientX/innerWidth*2-1, 1-ev.clientY/innerHeight*2); ray.setFromCamera(ptr,camera);
+  if (inShop) {
+    const pc = elves.find(e => ray.intersectObject(e.mon,true).length); if (pc) return toPC(pc);
+    const hit = elves.find(e => ray.intersectObject(e.body,true).length); if (hit) return toElf(hit);
+  } else {
+    if (ray.intersectObject(santa,true).length) return toSanta();
+    if (present.visible && ray.intersectObject(present,true).length) return toGift();
+  }
+  const p = new THREE.Vector3(); if (ray.ray.intersectPlane(ground,p)) { goal = p; pending = null; }
+});
+
+// ---- talking with Santa ----
+let typing = null, full = '', after = null, options = null;
+function speak(text, choices=null, then=null) {
+  clearInterval(typing); full = text; after = then; options = choices; let n = 0;
+  $('choices').textContent = ''; $('order').style.display = 'none'; $('next').style.visibility = 'hidden'; $('said').textContent = '';
+  let wait = 0;
+  typing = setInterval(() => { if (wait > 0) return wait--; const ch = full[n]; $('said').textContent = full.slice(0, ++n); audio.letter('santa', 1.05, ch || ' '); if ('.?!,'.includes(ch)) wait = 3; if (n >= full.length) finish(); }, 55);
+}
+function finish() {
+  clearInterval(typing); typing = null; $('said').textContent = full;
+  $('next').style.visibility = options ? 'hidden' : 'visible';
+  for (const [label, act] of options || []) { const b = document.createElement('button'); b.textContent = label; b.onclick = () => { audio.sfx('blip'); act(); }; $('choices').appendChild(b); }
+}
+function advance() { if (typing) finish(); else if (!options) (after || endTalk)(); }
+$('speech').onclick = advance; $('next').onclick = advance;
+function startTalk() {
+  talking = true; keys.clear(); you.visible = false; $('talk').style.display = 'block';
+  you.rotation.y = Math.PI;
+  if (PUBLIC) return askGame();
+  if (job.state === 'building') return speak('Ho ho! The elves are ' + (job.progress||1) + '% done with your toy. Next door. Go on. Encourage them. Physically.');
+  if (job.state === 'done' && giftNew) return speak('DELIVERY! Your present is right over there. Wrapped with love and unpaid overtime!');
+  askGame();
+}
+function endTalk() { if (!talking) return; talking = false; clearInterval(typing); typing = null; you.visible = true; $('talk').style.display = 'none'; }
+const greet = () => speak('HO HO HO! A customer! Welcome to my completely legal workshop. What can Santa do for you?', [
+  ['I want a game!', wantGame],
+  ['How are the elves?', () => speak('Thriving! Glowing! Mostly from the monitors. Why, has one of them been talking?', [['They look miserable', () => speak('That is just their festive resting face. They LOVE it in there. The door is only open for the smell.', null, greet)], ['Do they ever sleep?', () => speak('Constantly! It is a huge problem. If you catch one napping, give him a friendly tap. A firm one.', null, greet)]])],
+  ['Tell me a joke', () => speak(pick(['Why did the elf go to therapy? Because of me! HO HO... oh.','How many elves does it take to change a bulb? None. No breaks.','What is an elf\'s favourite time off? Nobody knows. It has never happened.']), null, greet)],
+  ['Bye, Santa!', () => speak('Toodle-oo! Remember: you saw nothing!')]
+]);
+const wantGame = () => askGame('MARVELLOUS! What game do you want?');
+const POOL = ['a penguin who steals socks','a reindeer catching falling cookies','a snowman dodging snowballs','a cat knocking ornaments off a tree','a gingerbread man escaping the oven','a mouse sneaking cheese past a sleeping Santa','a sleigh flying between chimneys','whack-a-grinchy-raccoon','stacking presents as high as you can','a pug surfing on a candy cane','a space turkey dodging forks','popping bubbles of hot cocoa'];
+function suggest() {
+  const three = [...POOL].sort(() => Math.random()-0.5).slice(0,3);
+  speak('Santa has been doing this for 1,700 years. Try one of these!', [...three.map(w => [w[0].toUpperCase()+w.slice(1), () => confirmWish(w)]), ['More ideas', suggest], ['I\'ll say my own', ownIdea]]);
+}
+function askGame(line = 'HO HO HO! What game do you want? Type anything at all!') {
+  if (PUBLIC) return speak('HO HO HO! Orders are closed, the elves are... resting. But there is a present for you, and you can peek at their computers next door!', [['Thanks, Santa!', endTalk], ['Just chatting', greet]]);
+  speak(line, [['Give me ideas', suggest], ['Just chatting', greet]]);
+  $('order').style.display = 'flex';
+}
+const ownIdea = () => askGame('Go on, tell old Santa. Be as silly as you like!');
+$('order').addEventListener('submit', ev => { ev.preventDefault(); const w = $('wish').value.trim(); if (w) { $('wish').value = ''; confirmWish(w); } });
+function confirmWish(wish) {
+  if (job.state === 'building') return speak('One toy at a time! I only have three elves. Legally.');
+  speak('\u201c' + wish + '\u201d? Splendid! Shall I wake the elves?' + (DEMO ? '' : ' (This uses a little of your Claude plan.)'), [['Yes, make it!', () => order(wish)], ['Something else', wantGame]]);
+}
+async function order(wish) {
+  speak('ELVES! UP!');
+  const r = await fetch('/order', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ wish }) }).catch(() => null);
+  if (!r || !r.ok) return speak('Ho ho... the elves cannot take that one just now. Ask me again in a moment.', null, greet);
+  job = await r.json(); lastState = 'building'; giftNew = false; audio.sfx('hoho'); polling = setTimeout(poll, 1000);
+  speak('It practically builds itself! Your present will appear right here. Do NOT look through that doorway.');
+}
+
+// ---- your present ----
+const present = new THREE.Group(); present.position.set(2.5,0,0.7); present.visible = false; scene.add(present);
+const lid = new THREE.Group(); let opening = 0, giftNew = false;
+{ const paper = std(0x2f8f5b,{ roughness:0.4 }), ribbon = std(0xffc93c,{ metalness:0.6, roughness:0.3 });
+  mesh(present, box(1.1,0.9,1.1,0.06), paper, 0,0.45,0); mesh(present, box(1.13,0.92,0.2), ribbon, 0,0.45,0); mesh(present, box(0.2,0.925,1.13), ribbon, 0,0.45,0);
+  lid.position.y = 0.95; present.add(lid); mesh(lid, box(1.24,0.24,1.24,0.05), paper); mesh(lid, box(1.27,0.26,0.22), ribbon); mesh(lid, box(0.22,0.265,1.27), ribbon);
+  for (const x of [-1,1]) mesh(lid, torus(0.2,0.065), ribbon, x*0.19,0.27,0).rotation.z = x*0.7; }
+const confetti = Array.from({ length:40 }, (_,i) => { const c = mesh(scene, box(0.09,0.09,0.02,0.005), glow([0xff4d5e,0xffd35a,0x64c8ff,0x7dff9a][i%4],1.2)); c.visible = false; c.v = new THREE.Vector3(); return c; });
+function openGift() {
+  if (opening) return; opening = 0.001; giftNew = false; audio.sfx('delivery');
+  confetti.forEach(c => { c.visible = true; c.position.set(present.position.x,1.1,present.position.z); c.v.set(rnd(2.5,-2.5),rnd(6,3),rnd(2.5,-2.5)); });
+  setTimeout(() => { $('game').src = job.game; $('arcade').style.display = 'flex'; $('game').focus(); }, 1100);
+}
+$('close').onclick = () => { $('arcade').style.display = 'none'; $('game').src = 'about:blank'; opening = 0; lid.position.set(0,0.95,0); lid.rotation.set(0,0,0); confetti.forEach(c => c.visible = false); };
+
+// ---- peeking at an elf's computer ----
+let viewing = -1;
+function openPC(i) { viewing = i; $('pc').style.display = 'flex'; keys.clear(); audio.sfx('blip'); drawPC(); }
+function closePC() { viewing = -1; $('pc').style.display = 'none'; }
+$('pcclose').onclick = closePC;
+function drawPC() {
+  if (viewing < 0) return;
+  const i = viewing, d = elfData[i], b = job.state === 'building', shelf = job.shelf || [], last = shelf[0];
+  const status = b ? 'WORKING' : job.state === 'failed' ? 'STUCK' : 'IDLE';
+  $('pcname').textContent = d.name + ' \u00b7 ' + d.job;
+  $('bar').firstChild.style.width = (b ? job.progress : 0) + '%';
+  $('memo').textContent = d.inbox;
+  const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className:cls, textContent:text });
+  const swatches = cols => { const row = el('div','',''); for (const col of cols) { const sw = el('span','sw',''); sw.style.background = col; row.appendChild(sw); } return row; };
+  const top = [el('div','state '+status.toLowerCase(), status + (b ? ' \u00b7 ' + job.progress + '%' : ''))];
+  top.push(el('div','task', b ? 'Task: ' + ['writing the code','painting','reading through the code'][i] + ' for \u201c' + job.wish + '\u201d' : job.state === 'failed' ? 'The last order broke. Ask Santa again.' : 'No task. Waiting for Santa to take an order.'));
+  if (b) {
+    if (i === 0) top.push(el('pre','live', (job.tail || 'Thinking very hard\u2026').slice(-700)), el('div','dim', (job.lines||0) + ' lines so far'));
+    if (i === 1) top.push(job.colors?.length ? swatches(job.colors) : el('div','dim','Choosing between red and also red\u2026'));
+    if (i === 2) top.push(el('pre','live', job.parts?.length ? job.parts.map(p => 'reading ' + p + '()').join('\n') : 'Waiting for something to read\u2026'));
+  }
+  top.push(el('div','head','FINISHED WORK (' + shelf.length + ')'));
+  if (!shelf.length) top.push(el('div','dim','Nothing yet.'));
+  for (const g of shelf) {
+    const row = el('div','done','');
+    const note = [g.lines + ' lines of code', g.colors.length + ' colours', g.parts.length ? 'read: ' + g.parts.join(', ') : 'read through'][i];
+    const txt = el('div','',''); txt.append(el('b','', g.wish), el('div','dim', g.made + ' \u00b7 ' + g.seconds + 's \u00b7 ' + note + (g.saved ? ' \u00b7 ' + g.saved : ''))); if (i === 1) txt.append(swatches(g.colors));
+    const play = el('button','','Play'); play.onclick = () => { closePC(); $('game').src = g.game; $('arcade').style.display = 'flex'; };
+    row.append(txt, play); top.push(row);
+  }
+  const w = $('work'), key = JSON.stringify([i, job.state, job.progress, job.lines, job.colors, job.parts, shelf.length]);
+  if (w.dataset.key !== key) { w.dataset.key = key; w.replaceChildren(...top); }
+}
+
+// ---- floating "click me" markers ----
+const marker = (label, act) => { const b = document.createElement('button'); b.className = 'mk'; b.textContent = label; b.onclick = act; document.body.appendChild(b); return b; };
+const santaMk = marker('Talk', toSanta), giftMk = marker('Open me!', toGift);
+function place(el, x,y,z, show) {
+  const p = new THREE.Vector3(x,y,z).project(camera);
+  el.style.display = show && !busyUI() && Math.abs(p.x) < 0.95 ? 'block' : 'none';
+  el.style.left = (p.x+1)/2*innerWidth+'px'; el.style.top = (1-p.y)/2*innerHeight+'px';
+}
+
+let polling = null;
+async function poll() {
+  clearTimeout(polling);
+  const r = await fetch(PUBLIC ? 'status.json' : '/status').then(r => r.json()).catch(() => null);
+  if (r) {
+    job = r; latest = r.latest;
+    if (r.state === 'done' && lastState !== 'done') { giftNew = true; audio.sfx('delivery'); bubble(santa, 3.2, 'DELIVERY!', 4); }
+    if (r.state === 'failed' && lastState === 'building') bubble(santa, 3.2, 'The elves broke it. Talk to me!', 5);
+    lastState = r.state; present.visible = r.state === 'done'; drawPC();
+  }
+  if (!r || r.state === 'building') polling = setTimeout(poll, r ? 1000 : 5000);
+}
+poll();
+setTimeout(() => { if (!DEMO && !busyUI() && !inShop) { you.position.set(0,0,-0.6); startTalk(); } }, 1200);
+
+function drawScreen(e, i) {
+  const k = e.screen.getContext('2d');
+  k.fillStyle = '#0d1a12'; k.fillRect(0,0,256,160); k.fillStyle = '#8dffb0'; k.font = 'bold 22px monospace';
+  const part = ['CODE','ART','BUGS'][i];
+  if (job.state === 'building') {
+    k.fillText('WORKING', 16, 34); k.fillText(job.progress+'%', 190, 34); k.fillText(part, 16, 82);
+    k.strokeStyle='#8dffb0'; k.strokeRect(16,96,224,22); k.fillRect(19,99,218*job.progress/100,16);
+  } else { k.fillStyle = '#b9c4bd'; k.font = 'bold 40px monospace'; k.fillText('IDLE', 16, 56); k.font = 'bold 20px monospace'; k.fillText('finished: ' + (job.shelf?.length || 0), 16, 100); }
+  k.font = 'bold 15px monospace'; k.fillStyle = '#ffe27a'; k.fillText('[ click to see ]', 60, 153);
+  e.tex.needsUpdate = true;
+}
+
+addEventListener('resize', () => { camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); composer.setSize(innerWidth,innerHeight); });
+const clock = new THREE.Clock(); const camAt = new THREE.Vector3(0,1,-1); let queue = [], turn = 0; const said = [0,0,0];
+let drawT = 0, wasShop = null, prevX = 1.6, camNow = 1.8, lift = 0, stepT = 0, typeT = 0, chatterT = 2, napT = 4, snoreT = 0, curFov = 42;
+const camPos = new THREE.Vector3(1.8,5.6,12.8), wantPos = new THREE.Vector3(), wantAt = new THREE.Vector3();
+if (DEMO) {
+  you.position.set(-3.4,0,2.8); prevX = -3.4; camNow = 0; curFov = 26; camPos.set(0,4.6,13); camAt.set(0,1.7,-1.5);
+  window.toScreen = (x,y,z) => { const p = new THREE.Vector3(x,y,z).project(camera); return [(p.x+1)/2*innerWidth, (1-p.y)/2*innerHeight]; };
+}
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(),0.05), t = clock.elapsedTime;
+  const move = new THREE.Vector3((keys.has('arrowright')||keys.has('d')?1:0)-(keys.has('arrowleft')||keys.has('a')?1:0), 0, (keys.has('arrowdown')||keys.has('s')?1:0)-(keys.has('arrowup')||keys.has('w')?1:0));
+  if (busyUI()) move.set(0,0,0);
+  if (move.lengthSq()) { goal = null; pending = null; } else if (goal && !busyUI()) {
+    // head for the doorway first when the goal is in the other room
+    const across = (you.position.x < WALL) !== (goal.x < WALL);
+    const to = across ? new THREE.Vector3(WALL + (goal.x < WALL ? -0.6 : 0.6), 0, 0.9) : goal;
+    if (across && Math.abs(you.position.z-0.9) < 0.6 && Math.abs(you.position.x-WALL) < 1) to.set(WALL + (goal.x < WALL ? -0.8 : 0.8), 0, 0.9);
+    move.copy(to).sub(you.position).setY(0); if (!across && move.length() < 0.12) { goal = null; move.set(0,0,0); const act = pending; pending = null; if (act) { you.rotation.y = Math.PI; act(); } } }
+  if (move.lengthSq()) { move.normalize(); you.position.addScaledVector(move, dt*3.6); you.rotation.y = Math.atan2(move.x,move.z); you.position.y = Math.abs(Math.sin(t*10))*0.08; } else you.position.y = 0;
+  you.position.x = THREE.MathUtils.clamp(you.position.x, -5.4, SHOP+5.4); you.position.z = THREE.MathUtils.clamp(you.position.z, -0.9, 3.8);
+  // the wall between the rooms is solid except for the doorway
+  if (Math.abs(you.position.x-WALL) < 0.45 && (you.position.z < -0.8 || you.position.z > 2.3)) you.position.x = WALL + (prevX < WALL ? -0.45 : 0.45);
+  prevX = you.position.x;
+  const swingA = move.lengthSq() ? Math.sin(t*10)*0.7 : 0;
+  if (move.lengthSq() && (stepT -= dt) <= 0) { stepT = 0.3; audio.sfx('step'); }
+  if (inShop && job.state === 'building' && (typeT -= dt) <= 0) { typeT = 0.05+Math.random()*0.12; audio.sfx('type'); }
+  if (limbs.LegL) { limbs.LegL.rotation.x = swingA; limbs.LegR.rotation.x = -swingA; limbs.ArmL.rotation.x = -swingA*0.8; limbs.ArmR.rotation.x = swingA*0.8; }
+  inShop = you.position.x > WALL;
+  if (inShop !== wasShop) {
+    wasShop = inShop;
+    audio.setRoom(inShop ? 'shop' : 'parlor'); audio.sfx('door');
+  }
+  // portrait screens follow you; wide screens show the room you are in and a peek next door
+  const narrow = camera.aspect < 1.3;
+  const cx = DEMO ? (inShop ? SHOP : 0) : narrow ? you.position.x : (inShop ? 10.4 : 1.8);
+  camNow += (cx-camNow)*Math.min(1,dt*(DEMO ? 2.2 : 3));
+  // lean in close for a chat, like a proper cosy village game
+  if (talking) { wantPos.set(0,2.7,2.5); wantAt.set(0,1.45,-2.4); } else if (DEMO) { wantPos.set(camNow,4.6,13); wantAt.set(camNow,1.7,-1.5); } else { wantPos.set(camNow,5.6,12.8); wantAt.set(camNow,1.5,-1.2); }
+  const ease = Math.min(1,dt*(talking ? 5 : 6)); camPos.lerp(wantPos,ease); camAt.lerp(wantAt,ease); camera.position.copy(camPos);
+  doorSign.visible = !inShop && !talking;
+  drip.position.y = 5 - ((t*0.7)%1)**2*4.6; hand.rotation.z = -t*0.5; mouse.position.set(Math.sin(t*0.35)*4.5, 0, 2.9); mouse.rotation.y = Math.cos(t*0.35) > 0 ? 0 : Math.PI;
+  bulbs.forEach((m,i) => m.emissiveIntensity = 1.8+Math.sin(t*3+i*1.7)*1);
+  lift += ((talking ? $('talk').offsetHeight*0.42 : 0)-lift)*ease; camera.setViewOffset(innerWidth, innerHeight, 0, lift, innerWidth, innerHeight);
+  const wantFov = talking ? (narrow ? 58 : 40) : DEMO ? 27 : narrow ? 2*Math.atan(0.3/Math.max(camera.aspect,0.45))*180/Math.PI : 42;
+  curFov += (wantFov-curFov)*ease; camera.fov = curFov; camera.updateProjectionMatrix(); camera.lookAt(camAt);
+  fire.forEach((f,i) => f.scale.y = 1+Math.sin(t*11+i*2)*0.3);
+  santa.scale.y = 1+Math.sin(t*5)*0.025; santa.rotation.z = Math.sin(t*2.5)*0.05;
+  const flicker = Math.random() < 0.015 ? 0.25 : 1; tubeLight.intensity = 34*flicker; tube.material.emissiveIntensity = 1.6*flicker;
+  elves.forEach(e => {
+    e.hurt = Math.max(0, e.hurt-dt);
+    const busy = job.state === 'building', fast = e.hurt > 0;
+    e.body.position.y = 0.42 + (fast ? Math.abs(Math.sin(e.hurt*14))*0.25 : 0);
+    e.body.rotation.z = fast ? Math.sin(e.hurt*30)*0.15 : 0;
+    if (e.rig.Head) {
+      e.rig.Head.rotation.x = fast ? -0.2 : 0.22 + Math.sin(t*1.3+e.phase)*0.05;  // drooping
+      const speed = fast ? 34 : busy ? 14 : 6;
+      e.rig.ArmL.rotation.x = -0.9 + (speed ? Math.sin(t*speed+e.phase)*0.35 : 0.7);
+      e.rig.ArmR.rotation.x = -0.9 + (speed ? Math.sin(t*speed+e.phase+3)*0.35 : 0.7);
+    }
+  });
+  if (inShop && !busyUI() && (chatterT -= dt) <= 0) {
+    if (!queue.length) { const i = turn++ % 3; queue.push([i, elfData[i].idle[said[i]++ % elfData[i].idle.length]]); }
+    const [i, words] = queue.shift();
+    if (elves[i].hurt === 0) bubble(elves[i].body, 2.6, words, 2.6 + words.length*0.055);
+    chatterT = 7 + Math.random()*4;
+  }
+  place(santaMk, 0,3.5,-2.4, !inShop);
+  place(giftMk, present.position.x,1.9,present.position.z, !inShop && present.visible && giftNew);
+  elves.forEach((e,i) => {
+  });
+  present.position.y = giftNew ? Math.abs(Math.sin(t*4))*0.25 : 0;
+  if (opening) { opening += dt; lid.position.y += dt*3; lid.position.x += dt*1.1; lid.rotation.z -= dt*4; confetti.forEach(c => { c.v.y -= dt*9; c.position.addScaledVector(c.v,dt); c.rotation.x += dt*7; c.rotation.y += dt*5; }); }
+  if ((drawT -= dt) <= 0) { drawT = 0.15; elves.forEach(drawScreen); }
+
+  for (let i=bubbles.length-1;i>=0;i--) {
+    const b = bubbles[i]; b.secs -= dt;
+    if (b.secs <= 0) { b.el.remove(); bubbles.splice(i,1); continue; }
+    const p = b.obj.getWorldPosition(new THREE.Vector3()); p.y += b.height; p.project(camera);
+    b.el.style.left = (p.x+1)/2*innerWidth+'px'; b.el.style.top = (1-p.y)/2*innerHeight+'px';
+    b.el.style.display = Math.abs(p.x) < 1.1 && !busyUI() ? 'block' : 'none';
+  }
+  composer.render();
+});
+</script>
+</body>
+</html>
