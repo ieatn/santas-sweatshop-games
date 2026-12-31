@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lights Out, Larry!</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#0b1020}canvas{display:block;touch-action:none}</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const c = document.getElementById('c'), x = c.getContext('2d');
+const N = 20, COLS = ['#ff3b3b', '#ffd23b', '#3bff6b', '#3bb8ff', '#d43bff', '#ff8a2b'];
+const TITLE = 'Lights Out, Larry!', HOW = 'Arrows / WASD or tap a side to steer. Eat bulbs, dodge walls and yourself. Space pauses.';
+let W, H, cell, ox, oy, snake, dir, queue, food, score = 0, best = 0, state = 'ready', acc = 0, last = 0, speed;
+
+function resize() {
+  W = c.width = innerWidth; H = c.height = innerHeight;
+  const top = 72, bot = 36, size = Math.min(W - 16, H - top - bot);
+  cell = size / N; ox = (W - size) / 2; oy = top + (H - top - bot - size) / 2;
+}
+addEventListener('resize', resize); resize();
+
+function reset() {
+  snake = [{x: 10, y: 10, c: 0}, {x: 9, y: 10, c: 1}, {x: 8, y: 10, c: 2}];
+  dir = {x: 1, y: 0}; queue = []; score = 0; speed = 140; spawn();
+}
+function spawn() {
+  do { food = {x: Math.random() * N | 0, y: Math.random() * N | 0, c: Math.random() * COLS.length | 0}; }
+  while (snake.some(s => s.x == food.x && s.y == food.y));
+}
+function turn(dx, dy) {
+  const ref = queue.length ? queue[queue.length - 1] : dir;
+  if ((dx == -ref.x && dy == -ref.y) || (dx == ref.x && dy == ref.y)) return;
+  if (queue.length < 2) queue.push({x: dx, y: dy});
+}
+function begin() {
+  if (state == 'over' || state == 'ready') { reset(); }
+  state = 'play';
+}
+function step() {
+  if (queue.length) dir = queue.shift();
+  const h = snake[0], n = {x: h.x + dir.x, y: h.y + dir.y, c: (h.c + 1) % COLS.length};
+  const eat = n.x == food.x && n.y == food.y;
+  const body = eat ? snake : snake.slice(0, -1);
+  if (n.x < 0 || n.y < 0 || n.x >= N || n.y >= N || body.some(s => s.x == n.x && s.y == n.y)) {
+    state = 'over'; best = Math.max(best, score); return;
+  }
+  n.c = eat ? food.c : n.c;
+  snake.unshift(n);
+  if (eat) { score++; speed = Math.max(70, speed - 3); spawn(); } else snake.pop();
+}
+
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  const m = {arrowup: [0, -1], w: [0, -1], arrowdown: [0, 1], s: [0, 1], arrowleft: [-1, 0], a: [-1, 0], arrowright: [1, 0], d: [1, 0]}[k];
+  if (m) { e.preventDefault(); if (state != 'play') { if (state == 'over') return; begin(); } turn(m[0], m[1]); }
+  else if (k == ' ') {
+    e.preventDefault();
+    if (state == 'play') state = 'paused'; else if (state == 'paused') state = 'play'; else begin();
+  }
+});
+c.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (state == 'over' || state == 'ready') { begin(); return; }
+  if (state == 'paused') { state = 'play'; return; }
+  const hx = ox + (snake[0].x + .5) * cell, hy = oy + (snake[0].y + .5) * cell;
+  const dx = e.clientX - hx, dy = e.clientY - hy;
+  if (Math.abs(dx) > Math.abs(dy)) turn(dx > 0 ? 1 : -1, 0); else turn(0, dy > 0 ? 1 : -1);
+});
+
+function glowDot(px, py, r, col, a) {
+  x.globalAlpha = a; x.shadowColor = col; x.shadowBlur = r * 2.2; x.fillStyle = col;
+  x.beginPath(); x.arc(px, py, r, 0, 7); x.fill();
+  x.shadowBlur = 0; x.fillStyle = '#fff'; x.globalAlpha = a * .6;
+  x.beginPath(); x.arc(px - r * .3, py - r * .3, r * .28, 0, 7); x.fill(); x.globalAlpha = 1;
+}
+function text(s, px, py, size, col, bold) {
+  x.font = (bold ? 'bold ' : '') + size + 'px sans-serif'; x.fillStyle = col; x.fillText(s, px, py);
+}
+function draw(t) {
+  x.fillStyle = '#0b1020'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#12182e'; x.fillRect(ox, oy, cell * N, cell * N);
+  x.strokeStyle = '#1b2442'; x.lineWidth = 1;
+  for (let i = 0; i <= N; i++) {
+    x.beginPath(); x.moveTo(ox + i * cell, oy); x.lineTo(ox + i * cell, oy + N * cell);
+    x.moveTo(ox, oy + i * cell); x.lineTo(ox + N * cell, oy + i * cell); x.stroke();
+  }
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  const P = s => [ox + (s.x + .5) * cell, oy + (s.y + .5) * cell];
+  // food bulb
+  const [fx, fy] = P(food), pulse = .8 + .2 * Math.sin(t / 150);
+  glowDot(fx, fy, cell * .3 * pulse + cell * .08, COLS[food.c], 1);
+  // wire
+  x.strokeStyle = '#1f7a3e'; x.lineWidth = Math.max(2, cell * .12); x.lineJoin = 'round';
+  x.beginPath(); snake.forEach((s, i) => { const [px, py] = P(s); i ? x.lineTo(px, py) : x.moveTo(px, py); }); x.stroke();
+  // bulbs
+  for (let i = snake.length - 1; i > 0; i--) {
+    const [px, py] = P(snake[i]);
+    glowDot(px, py, cell * .3, COLS[snake[i].c], (Math.floor(t / 280) + i) % 2 ? .75 : 1);
+  }
+  // plug head
+  const [hx, hy] = P(snake[0]);
+  x.save(); x.translate(hx, hy); x.rotate(Math.atan2(dir.y, dir.x));
+  x.fillStyle = '#e8e8ee'; x.fillRect(-cell * .38, -cell * .3, cell * .55, cell * .6);
+  x.fillStyle = '#b8b8c4'; x.fillRect(cell * .17, -cell * .18, cell * .3, cell * .1); x.fillRect(cell * .17, cell * .08, cell * .3, cell * .1);
+  x.restore();
+  // HUD (outside the playfield, each on its own row)
+  const ts = Math.min(30, W / (TITLE.length * .62));
+  text(TITLE, W / 2, 24, ts, '#ffd23b', true);
+  text('Bulbs lit: ' + score + '   Best: ' + best, W / 2, 54, Math.min(20, W / 18), '#cfe8ff');
+  let hs = 16; x.font = hs + 'px sans-serif';
+  while (x.measureText(HOW).width > W - 16 && hs > 8) { hs--; x.font = hs + 'px sans-serif'; }
+  text(HOW, W / 2, H - 18, hs, '#9fb0d0');
+  if (state != 'play') {
+    x.fillStyle = 'rgba(11,16,32,.72)'; x.fillRect(ox, oy + cell * 7, cell * N, cell * 6);
+    const msg = state == 'over' ? ['Fuse blown!', 'Click or tap to plug back in'] :
+      state == 'paused' ? ['Paused', 'Press space or tap to go on'] : ['Larry wants to glow', 'Press space or tap to start'];
+    text(msg[0], W / 2, oy + cell * 9.3, Math.max(14, cell * 1.1), '#fff', true);
+    text(msg[1], W / 2, oy + cell * 11, Math.max(11, cell * .7), '#ffd23b');
+  }
+}
+function loop(t) {
+  const dt = Math.min(100, t - last); last = t;
+  if (state == 'play') { acc += dt; while (acc >= speed && state == 'play') { acc -= speed; step(); } }
+  draw(t); requestAnimationFrame(loop);
+}
+reset(); requestAnimationFrame(loop);
+</script>
+</body>
+</html>
