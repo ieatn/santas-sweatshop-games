@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Gift Stacker</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#1b2038}canvas{display:block;touch-action:none}</style></head>
+<body><canvas id="c"></canvas>
+<script>
+const cv = document.getElementById('c'), x = cv.getContext('2d');
+const C = 7, R = 12;
+const COLORS = [['#e84a5f','#ffd166'], ['#2a9d8f','#f4f1de'], ['#4361ee','#ffbe0b'], ['#9b5de5','#a7f3d0'], ['#f77f00','#fff']];
+let g, cur, score, best = 0, over, fast, speed, W, H, s, ox, oy;
+
+function resize() {
+  W = cv.width = innerWidth; H = cv.height = innerHeight;
+  s = Math.max(10, Math.min((W - 20) / C, (H - 110) / R));
+  ox = (W - s * C) / 2; oy = 80;
+}
+addEventListener('resize', resize);
+
+function reset() {
+  g = Array.from({length: R}, () => Array(C).fill(-1));
+  score = 0; over = false; fast = false; speed = 2;
+  spawn();
+}
+
+function spawn() {
+  const c = Math.floor(C / 2);
+  if (g[0][c] >= 0 || g[1][c] >= 0) { over = true; best = Math.max(best, score); return; }
+  cur = {c, y: 0, k: Math.floor(Math.random() * COLORS.length)};
+}
+
+function move(d) {
+  if (over) return;
+  const n = cur.c + d, r = Math.floor(cur.y);
+  if (n < 0 || n >= C) return;
+  if (g[r][n] >= 0 || (r + 1 < R && g[r + 1][n] >= 0 && cur.y - r > 0.5)) return;
+  cur.c = n;
+}
+
+function lock() {
+  const r = Math.floor(cur.y);
+  g[r][cur.c] = cur.k;
+  score++;
+  for (let i = R - 1; i >= 0; i--) {
+    if (g[i].every(v => v >= 0)) {
+      g.splice(i, 1); g.unshift(Array(C).fill(-1));
+      score += 10; i++;
+    }
+  }
+  speed = 2 + score / 12;
+  fast = false;
+  spawn();
+}
+
+function update(dt) {
+  if (over) return;
+  cur.y += (fast ? 14 : speed) * dt;
+  const r = Math.floor(cur.y);
+  if (r + 1 >= R || g[r + 1][cur.c] >= 0) {
+    if (cur.y >= r + 0.0 && (r + 1 >= R || g[r + 1][cur.c] >= 0)) { cur.y = r; lock(); }
+  }
+}
+
+function gift(px, py, k, a) {
+  const [b, r] = COLORS[k], p = s * 0.06;
+  x.globalAlpha = a || 1;
+  x.fillStyle = b; x.fillRect(px + p, py + p, s - 2 * p, s - 2 * p);
+  x.fillStyle = r;
+  x.fillRect(px + s / 2 - s * 0.07, py + p, s * 0.14, s - 2 * p);
+  x.fillRect(px + p, py + s / 2 - s * 0.07, s - 2 * p, s * 0.14);
+  x.beginPath(); x.arc(px + s / 2 - s * 0.12, py + p, s * 0.1, 0, 7); x.arc(px + s / 2 + s * 0.12, py + p, s * 0.1, 0, 7); x.fill();
+  x.globalAlpha = 1;
+}
+
+function draw() {
+  x.fillStyle = '#1b2038'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#262d52'; x.fillRect(ox, oy, s * C, s * R);
+  x.strokeStyle = '#323b6b'; x.lineWidth = 1;
+  for (let i = 0; i <= C; i++) { x.beginPath(); x.moveTo(ox + i * s, oy); x.lineTo(ox + i * s, oy + R * s); x.stroke(); }
+  for (let j = 0; j <= R; j++) { x.beginPath(); x.moveTo(ox, oy + j * s); x.lineTo(ox + C * s, oy + j * s); x.stroke(); }
+  // ceiling
+  x.fillStyle = '#ef476f'; x.fillRect(ox - 6, oy - 8, s * C + 12, 8);
+  for (let i = 0; i < R; i++) for (let j = 0; j < C; j++)
+    if (g[i][j] >= 0) gift(ox + j * s, oy + i * s, g[i][j]);
+  if (!over) {
+    // landing guide
+    let r = Math.floor(cur.y);
+    while (r + 1 < R && g[r + 1][cur.c] < 0) r++;
+    gift(ox + cur.c * s, oy + r * s, cur.k, 0.2);
+    gift(ox + cur.c * s, oy + cur.y * s, cur.k);
+  }
+  x.fillStyle = '#fff'; x.textAlign = 'center';
+  x.font = 'bold 24px sans-serif';
+  x.fillText('Score ' + score + '   Best ' + best, W / 2, 34);
+  x.font = '14px sans-serif'; x.fillStyle = '#b8c0ff';
+  x.fillText('Arrows/mouse/touch to aim, Space/Down/click to drop. Fill rows, keep gifts off the ceiling!', W / 2, 60);
+  if (over) {
+    x.fillStyle = 'rgba(10,12,30,.75)'; x.fillRect(0, 0, W, H);
+    x.fillStyle = '#fff'; x.font = 'bold 40px sans-serif';
+    x.fillText('Piled to the ceiling!', W / 2, H / 2 - 10);
+    x.font = '20px sans-serif'; x.fillText('Score ' + score + ' - click to play again', W / 2, H / 2 + 30);
+  }
+}
+
+addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft') move(-1);
+  else if (e.key === 'ArrowRight') move(1);
+  else if (e.key === ' ' || e.key === 'ArrowDown') { fast = true; if (over) reset(); }
+  if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault();
+});
+addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'ArrowDown') fast = false; });
+
+function aim(e) {
+  if (over) return;
+  const t = Math.max(0, Math.min(C - 1, Math.floor((e.clientX - ox) / s)));
+  let guard = 0;
+  while (cur.c !== t && guard++ < C) { const b = cur.c; move(t > cur.c ? 1 : -1); if (b === cur.c) break; }
+}
+cv.addEventListener('pointermove', aim);
+cv.addEventListener('pointerdown', e => {
+  if (over) { reset(); return; }
+  aim(e); fast = true;
+});
+addEventListener('pointerup', () => fast = false);
+
+let last = performance.now();
+function loop(t) {
+  const dt = Math.min(0.05, (t - last) / 1000); last = t;
+  update(dt); draw(); requestAnimationFrame(loop);
+}
+resize(); reset(); requestAnimationFrame(loop);
+</script></body></html>
