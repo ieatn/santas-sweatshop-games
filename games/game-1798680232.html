@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Elf Overpacked The Sleigh</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#0b1030}canvas{display:block;touch-action:none}</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+const W = 10, H = 16;
+let w, h, cs, bx, by;
+function resize() {
+  w = cv.width = innerWidth; h = cv.height = innerHeight;
+  cs = Math.max(8, Math.min((h - 130) / H, (w - 20) / W));
+  bx = (w - cs * W) / 2; by = 76;
+}
+addEventListener('resize', resize); resize();
+
+const SHAPES = [
+  [[0,0],[1,0],[2,0]],
+  [[0,0],[1,0],[2,0],[2,1]],
+  [[0,0],[1,0],[2,0],[1,1]],
+  [[0,0],[1,0],[0,1],[1,1]],
+  [[1,0],[0,1],[1,1],[2,1],[1,2]],
+  [[0,0]],
+  [[0,0],[1,0]],
+  [[0,0],[2,0],[0,1],[1,1],[2,1]],
+  [[0,0],[1,0],[1,1],[2,1]],
+  [[0,0],[1,0],[0,1]],
+  [[0,0],[0,1],[0,2],[1,2],[2,2]]
+];
+const COLORS = ['#e5484d','#3fb950','#f2c230','#4aa3ff','#c05cff','#ff8a3d','#34d6c4','#ff6fb0'];
+const NAMES = ['teddy','robot','blocks','drum','duck'];
+
+let grid, cur, score, over, acc, best = 0, shake = 0;
+
+function reset() {
+  grid = Array.from({length: H}, () => Array(W).fill(0));
+  score = 0; over = false; acc = 0; spawn();
+}
+function spawn() {
+  const s = SHAPES[Math.random() * SHAPES.length | 0].map(p => p.slice());
+  const col = COLORS[Math.random() * COLORS.length | 0];
+  cur = {c: s, x: 3, y: 0, col, k: Math.random() * NAMES.length | 0};
+  if (!ok(cur.c, cur.x, cur.y)) { over = true; best = Math.max(best, score); lose(); }
+}
+function ok(c, x, y) {
+  return c.every(([a, b]) => {
+    const px = a + x, py = b + y;
+    return px >= 0 && px < W && py < H && (py < 0 || !grid[py][px]);
+  });
+}
+function norm(c) {
+  const mx = Math.min(...c.map(p => p[0])), my = Math.min(...c.map(p => p[1]));
+  return c.map(([a, b]) => [a - mx, b - my]);
+}
+function move(d) {
+  if (over) return;
+  if (ok(cur.c, cur.x + d, cur.y)) { cur.x += d; blip(300, .04); }
+}
+function rotate() {
+  if (over) return;
+  const n = norm(cur.c.map(([a, b]) => [-b, a]));
+  for (const k of [0, -1, 1, -2, 2]) {
+    if (ok(n, cur.x + k, cur.y)) { cur.c = n; cur.x += k; blip(520, .05); return; }
+  }
+}
+function step() {
+  if (ok(cur.c, cur.x, cur.y + 1)) { cur.y++; return true; }
+  lock(); return false;
+}
+function hard() {
+  if (over) return;
+  while (ok(cur.c, cur.x, cur.y + 1)) cur.y++;
+  shake = 6; lock();
+}
+function lock() {
+  cur.c.forEach(([a, b]) => { if (b + cur.y >= 0) grid[b + cur.y][a + cur.x] = cur.col; });
+  score += 10; blip(160, .08, 'square');
+  let n = 0;
+  for (let r = H - 1; r >= 0; r--) {
+    if (grid[r].every(v => v)) { grid.splice(r, 1); grid.unshift(Array(W).fill(0)); n++; r++; }
+  }
+  if (n) { score += n * n * 100; happy(n); }
+  spawn();
+}
+
+// ---------- audio ----------
+let ac, started = false;
+function startAudio() {
+  if (started) return; started = true;
+  ac = new (window.AudioContext || window.webkitAudioContext)();
+  if (ac.state === 'suspended') ac.resume();
+  const tune = [262,330,392,330,294,349,440,349,262,330,392,523,494,392,330,294];
+  let i = 0;
+  setInterval(() => {
+    const f = tune[i++ % tune.length];
+    tone(f, .28, .025, 'triangle');
+    if (i % 4 === 1) tone(f / 2, .5, .03, 'sine');
+  }, 320);
+}
+function tone(f, d, v, type, when = 0) {
+  if (!ac) return;
+  const o = ac.createOscillator(), gn = ac.createGain(), t = ac.currentTime + when;
+  o.type = type || 'sine'; o.frequency.value = f;
+  gn.gain.setValueAtTime(v, t);
+  gn.gain.exponentialRampToValueAtTime(.0001, t + d);
+  o.connect(gn); gn.connect(ac.destination);
+  o.start(t); o.stop(t + d);
+}
+function blip(f, d, type) { tone(f, d, .08, type || 'square'); }
+function happy(n) {
+  [523, 659, 784, 1047, 1319].slice(0, 3 + Math.min(n, 2)).forEach((f, i) => tone(f, .18, .1, 'triangle', i * .08));
+}
+function lose() { [330, 262, 196, 131].forEach((f, i) => tone(f, .25, .1, 'sawtooth', i * .15)); }
+
+// ---------- input ----------
+addEventListener('keydown', e => {
+  startAudio();
+  const k = e.key;
+  if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(k)) e.preventDefault();
+  if (over) { if (k === ' ' || k === 'Enter') reset(); return; }
+  if (k === 'ArrowLeft') move(-1);
+  else if (k === 'ArrowRight') move(1);
+  else if (k === 'ArrowUp') rotate();
+  else if (k === 'ArrowDown') { step(); score++; blip(200, .03); }
+  else if (k === ' ') hard();
+});
+function follow(px) {
+  if (over || !cur) return;
+  const cx = Math.max(...cur.c.map(p => p[0])) / 2;
+  const tx = Math.round((px - bx) / cs - .5 - cx);
+  let guard = 12;
+  while (cur.x !== tx && guard--) {
+    const d = tx > cur.x ? 1 : -1;
+    if (!ok(cur.c, cur.x + d, cur.y)) break;
+    cur.x += d;
+  }
+}
+let down = null;
+cv.addEventListener('pointerdown', e => {
+  startAudio();
+  if (over) { reset(); return; }
+  if (e.button === 2) return;
+  down = {x: e.clientX, y: e.clientY, t: e.pointerType};
+  follow(e.clientX);
+});
+cv.addEventListener('pointermove', e => {
+  if (e.pointerType === 'mouse' || down) follow(e.clientX);
+});
+cv.addEventListener('pointerup', e => {
+  if (!down || over) { down = null; return; }
+  const dy = e.clientY - down.y, dx = e.clientX - down.x;
+  if (down.t !== 'mouse' && dy > 70 && Math.abs(dx) < dy) hard();
+  else if (down.t === 'mouse' || Math.hypot(dx, dy) < 14) rotate();
+  down = null;
+});
+cv.addEventListener('contextmenu', e => { e.preventDefault(); startAudio(); hard(); });
+
+// ---------- drawing ----------
+function crate(x, y, s, col) {
+  g.fillStyle = col; g.fillRect(x + 1, y + 1, s - 2, s - 2);
+  g.fillStyle = 'rgba(255,255,255,.28)'; g.fillRect(x + 1, y + 1, s - 2, s * .22);
+  g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 2; g.strokeRect(x + 2, y + 2, s - 4, s - 4);
+  g.fillStyle = 'rgba(255,255,255,.75)';
+  g.fillRect(x + s * .45, y + 1, s * .1, s - 2);
+}
+function draw() {
+  g.clearRect(0, 0, w, h);
+  const sky = g.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, '#0b1030'); sky.addColorStop(1, '#27346b');
+  g.fillStyle = sky; g.fillRect(0, 0, w, h);
+  g.fillStyle = 'rgba(255,255,255,.6)';
+  for (let i = 0; i < 40; i++) g.fillRect((i * 97.3) % w, (i * 53.7 + Date.now() / 60 * (1 + i % 3) * .3) % h, 2, 2);
+
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = '#ffd966'; g.font = 'bold ' + Math.min(30, w / 14) + 'px Georgia,serif';
+  g.fillText('Elf Overpacked The Sleigh', w / 2, 22);
+  g.fillStyle = '#fff'; g.font = 'bold 18px sans-serif';
+  g.fillText('Score ' + score + (best ? '   Best ' + best : ''), w / 2, 52);
+  g.font = Math.min(15, w / 26) + 'px sans-serif'; g.fillStyle = '#bcd';
+  g.fillText('Arrows/mouse move, Up/click turn, Space/right-click/swipe down drop. Fill rows!', w / 2, h - 16);
+
+  g.save();
+  if (shake > 0) { g.translate(0, Math.sin(shake * 2) * shake * .6); shake -= .5; }
+  // sleigh
+  g.fillStyle = '#7a1620'; g.fillRect(bx - 8, by - 4, cs * W + 16, cs * H + 12);
+  g.fillStyle = '#3a0a10'; g.fillRect(bx, by, cs * W, cs * H);
+  g.strokeStyle = '#d9d9e6'; g.lineWidth = 5; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(bx - 14, by + cs * H + 14); g.lineTo(bx + cs * W + 6, by + cs * H + 14);
+  g.quadraticCurveTo(bx + cs * W + 24, by + cs * H + 12, bx + cs * W + 18, by + cs * H - 14); g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,.07)'; g.lineWidth = 1;
+  for (let i = 1; i < W; i++) { g.beginPath(); g.moveTo(bx + i * cs, by); g.lineTo(bx + i * cs, by + H * cs); g.stroke(); }
+  for (let i = 1; i < H; i++) { g.beginPath(); g.moveTo(bx, by + i * cs); g.lineTo(bx + W * cs, by + i * cs); g.stroke(); }
+  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) if (grid[r][c]) crate(bx + c * cs, by + r * cs, cs, grid[r][c]);
+  if (cur && !over) {
+    let gy = cur.y; while (ok(cur.c, cur.x, gy + 1)) gy++;
+    g.globalAlpha = .22;
+    cur.c.forEach(([a, b]) => crate(bx + (a + cur.x) * cs, by + (b + gy) * cs, cs, '#fff'));
+    g.globalAlpha = 1;
+    cur.c.forEach(([a, b]) => crate(bx + (a + cur.x) * cs, by + (b + cur.y) * cs, cs, cur.col));
+  }
+  g.restore();
+  if (!started || over) {
+    g.fillStyle = 'rgba(0,0,0,.7)';
+    g.fillRect(bx, by + cs * H / 2 - 50, cs * W, 100);
+    g.fillStyle = '#fff'; g.font = 'bold 22px sans-serif';
+    g.fillText(over ? 'Sleigh is stuffed!' : 'Press a key or click', w / 2, by + cs * H / 2 - 14);
+    g.font = '16px sans-serif';
+    g.fillText(over ? 'Click to repack' : 'to start packing', w / 2, by + cs * H / 2 + 20);
+  }
+}
+
+let last = performance.now();
+function loop(t) {
+  const dt = Math.min(100, t - last); last = t;
+  if (started && !over) {
+    acc += dt;
+    const iv = Math.max(110, 650 - score * .35);
+    while (acc > iv && !over) { acc -= iv; step(); }
+  }
+  draw(); requestAnimationFrame(loop);
+}
+reset(); requestAnimationFrame(loop);
+</script>
+</body>
+</html>
