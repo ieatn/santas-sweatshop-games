@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Grandma's Crumb Panic</title>
+<style>html,body{margin:0;overflow:hidden;background:#2b1d3a}canvas{display:block}</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d');
+let W,H;
+function resize(){W=c.width=innerWidth;H=c.height=innerHeight}
+resize();addEventListener('resize',resize);
+
+let px,score,lives,items,t,over,best=0,keys={},target=null;
+function reset(){px=W/2;score=0;lives=3;items=[];t=0;over=false;target=null}
+reset();
+
+addEventListener('keydown',e=>{
+  keys[e.key]=true;
+  if(e.key==' '){e.preventDefault();if(over)reset();else dash()}
+});
+addEventListener('keyup',e=>keys[e.key]=false);
+
+let dashT=0;
+function dash(){dashT=12}
+
+function pointer(e){
+  const p=e.touches?e.touches[0]:e;
+  target=p.clientX;
+}
+c.addEventListener('mousemove',pointer);
+c.addEventListener('touchmove',e=>{e.preventDefault();pointer(e)},{passive:false});
+c.addEventListener('touchstart',e=>{e.preventDefault();if(over){reset();return}pointer(e)},{passive:false});
+c.addEventListener('mousedown',e=>{if(over)reset()});
+
+function spawn(){
+  const coal=Math.random()<0.3+Math.min(0.2,score/300);
+  items.push({x:30+Math.random()*(W-60),y:-30,v:2+Math.random()*2+score/40,coal,r:16+Math.random()*4,rot:Math.random()*6});
+}
+
+function update(){
+  if(over)return;
+  t++;
+  const sp=7+(dashT>0?8:0);
+  if(dashT>0)dashT--;
+  if(keys.ArrowLeft||keys.a){px-=sp;target=null}
+  if(keys.ArrowRight||keys.d){px+=sp;target=null}
+  if(target!==null)px+=Math.max(-sp*1.5,Math.min(sp*1.5,target-px));
+  px=Math.max(40,Math.min(W-40,px));
+  if(t%Math.max(18,45-Math.floor(score/5))==0)spawn();
+  const by=H-50;
+  for(const i of items){
+    i.y+=i.v;i.rot+=0.05;
+    if(!i.done&&i.y>by-20&&i.y<by+20&&Math.abs(i.x-px)<50){
+      i.done=true;
+      if(i.coal){lives--;if(lives<=0){over=true;best=Math.max(best,score)}}
+      else score++;
+    } else if(i.y>H+30){
+      i.done=true;
+    }
+  }
+  items=items.filter(i=>!i.done&&i.y<H+30);
+}
+
+function draw(){
+  x.fillStyle='#2b1d3a';x.fillRect(0,0,W,H);
+  x.fillStyle='#3d2a52';x.fillRect(0,H-30,W,30);
+  for(const i of items){
+    x.save();x.translate(i.x,i.y);x.rotate(i.rot);
+    if(i.coal){
+      x.fillStyle='#111';x.beginPath();
+      for(let k=0;k<7;k++){const a=k/7*6.28,r=i.r*(k%2?0.8:1.1);x.lineTo(Math.cos(a)*r,Math.sin(a)*r)}
+      x.fill();x.fillStyle='#555';x.fillRect(-4,-6,5,3);
+    }else{
+      x.fillStyle='#d99a4e';x.beginPath();x.arc(0,0,i.r,0,6.28);x.fill();
+      x.fillStyle='#4a2a14';
+      [[-6,-4],[5,-6],[2,6],[-7,6]].forEach(p=>{x.beginPath();x.arc(p[0],p[1],2.5,0,6.28);x.fill()});
+    }
+    x.restore();
+  }
+  // basket
+  const by=H-50;
+  x.fillStyle='#b5651d';x.beginPath();x.moveTo(px-45,by-15);x.lineTo(px+45,by-15);x.lineTo(px+35,by+20);x.lineTo(px-35,by+20);x.fill();
+  x.strokeStyle='#7a410f';x.lineWidth=3;x.beginPath();x.moveTo(px-40,by);x.lineTo(px+40,by);x.stroke();
+  // HUD
+  x.fillStyle='#fff';x.textAlign='left';x.font='bold 22px sans-serif';
+  x.fillText('Score: '+score+'   Best: '+best,16,32);
+  x.fillText('Lives: '+'♥'.repeat(Math.max(0,lives)),16,62);
+  x.textAlign='center';x.font='bold 26px sans-serif';x.fillStyle='#ffd27a';
+  x.fillText("Grandma's Crumb Panic",W/2,32);
+  x.font='16px sans-serif';x.fillStyle='#ddd';
+  x.fillText('Catch cookies, dodge coal! Arrows/mouse/touch to move, space to dash.',W/2,56);
+  if(over){
+    x.fillStyle='rgba(0,0,0,0.65)';x.fillRect(0,0,W,H);
+    x.fillStyle='#fff';x.font='bold 40px sans-serif';x.fillText('Coal for dessert! Score: '+score,W/2,H/2-10);
+    x.font='20px sans-serif';x.fillText('Click, tap or press space to restart',W/2,H/2+30);
+  }
+}
+function loop(){update();draw();requestAnimationFrame(loop)}
+loop();
+</script>
+</body>
+</html>
