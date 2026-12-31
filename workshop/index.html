@@ -348,7 +348,7 @@ function suggest() {
   speak('Santa has been doing this for 1,700 years. Try one of these!', [...three.map(w => [w[0].toUpperCase()+w.slice(1), () => confirmWish(w)]), ['More ideas', suggest], ['I\'ll say my own', ownIdea]]);
 }
 function askGame(line = 'HO HO HO! What game do you want? Type anything at all!') {
-  if (PUBLIC) return speak('HO HO HO! Orders are closed, the elves are... resting. But there is a present for you, and you can peek at their computers next door!', [['Thanks, Santa!', endTalk], ['Just chatting', greet]]);
+  if (PUBLIC) return speak('HO HO HO! Orders are closed, the elves are... tired. But there is a present for you, and you can peek at their computers next door!', [['Thanks, Santa!', endTalk], ['Just chatting', greet]]);
   speak(line, [['Give me ideas', suggest], ['Just chatting', greet]]);
   $('order').style.display = 'flex';
 }
